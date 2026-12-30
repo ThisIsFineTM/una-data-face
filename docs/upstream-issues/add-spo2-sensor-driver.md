@@ -12,8 +12,7 @@ registers no driver for that type. An app that asks for SpO2 gets no data.
 
 ## Use case
 
-I am building a watch face that shows many readings at once, and I want current
-blood-oxygen saturation beside heart rate.
+Showing the SPO2 reading on the watch face.
 
 ## What happens today
 
@@ -57,3 +56,8 @@ SDK parser can read.
 - What threshold does the trust level use?
 - How much battery would the red and infrared LEDs cost at a given sampling
   interval?
+
+
+## Reference
+
+- PixArt product page: https://www.pixart.com/products-detail/151/PAH8316LS
