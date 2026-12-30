@@ -173,6 +173,7 @@ private:
     SDK::Sensor::Connection mSpo2Sensor;
     uint8_t  mSpo2     = 0;     ///< Last trusted saturation, or 0 for none
     uint8_t  mSentSpo2 = 0;
+    bool     mSentHasSpo2 = false;
     uint32_t mSpo2At   = 0;     ///< Tick of that reading
 
     ClockOption mClockOption = ClockOption::WATCH;

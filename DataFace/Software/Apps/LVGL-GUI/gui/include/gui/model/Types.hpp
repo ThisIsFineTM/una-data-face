@@ -44,12 +44,14 @@ struct DailyHealth
     uint16_t bpm;
     uint16_t avgBpm;  ///< Today's average, or 0 for none
     uint8_t spo2;     ///< Blood-oxygen saturation, %, or 0 for none
+    bool hasSpo2;     ///< False when the watch has no SpO2 driver
 
     bool operator==(const DailyHealth& o) const
     {
         return (steps == o.steps) &&
                (activityMinutes == o.activityMinutes) && (bpm == o.bpm) &&
-               (avgBpm == o.avgBpm) && (spo2 == o.spo2);
+               (avgBpm == o.avgBpm) && (spo2 == o.spo2) &&
+               (hasSpo2 == o.hasSpo2);
     }
 };
 

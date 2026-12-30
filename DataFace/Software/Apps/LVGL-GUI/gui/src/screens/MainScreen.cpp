@@ -183,11 +183,15 @@ void MainScreen::updateHeartRate(const DailyHealth& health)
     if (health.avgBpm != 0u) {
         std::snprintf(avg, sizeof(avg), "%u", static_cast<unsigned>(health.avgBpm));
     }
-    char spo2[8] = "--";
-    if (health.spo2 != 0u) {
-        std::snprintf(spo2, sizeof(spo2), "%u", static_cast<unsigned>(health.spo2));
+    char oxygen[16] = "";
+    if (health.hasSpo2) {
+        char spo2[8] = "--";
+        if (health.spo2 != 0u) {
+            std::snprintf(spo2, sizeof(spo2), "%u", static_cast<unsigned>(health.spo2));
+        }
+        std::snprintf(oxygen, sizeof(oxygen), "  O2 %s%%", spo2);
     }
-    lv_label_set_text_fmt(mHr, "%s | %s bpm  O2 %s%%", now, avg, spo2);
+    lv_label_set_text_fmt(mHr, "%s | %s bpm%s", now, avg, oxygen);
 
     const int32_t textW = textWidth(mHr, &poppins_medium_14);
     const int32_t x = (kFaceWidth - (kHrIconW + kHrIconGap + textW)) / 2;

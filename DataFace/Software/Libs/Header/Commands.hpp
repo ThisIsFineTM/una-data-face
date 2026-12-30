@@ -122,6 +122,7 @@ struct Health : public SDK::MessageBase {
     uint16_t bpm;               ///< Heart rate, or 0 for "no trusted reading"
     uint16_t avgBpm;            ///< Today's average heart rate, or 0 for none
     uint8_t spo2;               ///< Blood-oxygen saturation, %, or 0 for none
+    bool hasSpo2;               ///< False when the watch has no SpO2 driver
 
     Health()
         : SDK::MessageBase(HEALTH)
@@ -130,10 +131,11 @@ struct Health : public SDK::MessageBase {
         , bpm(0)
         , avgBpm(0)
         , spo2(0)
+        , hasSpo2(false)
     {}
 
     Health(uint32_t steps, uint32_t activityMinutes, uint16_t bpm, uint16_t avgBpm,
-           uint8_t spo2)
+           uint8_t spo2, bool hasSpo2)
         : Health()
     {
         this->steps           = steps;
@@ -141,6 +143,7 @@ struct Health : public SDK::MessageBase {
         this->bpm             = bpm;
         this->avgBpm          = avgBpm;
         this->spo2            = spo2;
+        this->hasSpo2         = hasSpo2;
     }
 };
 

@@ -543,7 +543,8 @@ void Service::publishHealth()
 {
     if (mHealthSent && (mSteps == mSentSteps) &&
         (mActivityMinutes == mSentActivityMinutes) && (mBpm == mSentBpm) &&
-        (mAvgBpm == mSentAvgBpm) && (mSpo2 == mSentSpo2)) {
+        (mAvgBpm == mSentAvgBpm) && (mSpo2 == mSentSpo2) &&
+        (mSpo2Sensor.isValid() == mSentHasSpo2)) {
         return;
     }
 
@@ -552,9 +553,10 @@ void Service::publishHealth()
     mSentBpm             = mBpm;
     mSentAvgBpm          = mAvgBpm;
     mSentSpo2            = mSpo2;
+    mSentHasSpo2         = mSpo2Sensor.isValid();
     mHealthSent          = SDK::send_msg<CustomMessage::Health>(
         mKernel, mSentSteps, mSentActivityMinutes, mSentBpm, mSentAvgBpm,
-        mSentSpo2);
+        mSentSpo2, mSentHasSpo2);
 }
 
 void Service::loadConfig()
