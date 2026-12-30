@@ -1,7 +1,7 @@
 #include "Service.hpp"
 #include "Commands.hpp"
 
-#include "SDK/AppConfig/AppConfig.hpp"
+#include "FaceOptions.hpp"
 #include "SDK/Messages/MessageBase.hpp"
 #include "SDK/Messages/MessageTypes.hpp"
 #include "SDK/Messages/MessageGuard.hpp"
@@ -25,7 +25,6 @@
 #define LOG_MODULE_LEVEL    LOG_LEVEL_INFO
 #include "SDK/UnaLogger/Logger.h"
 
-static constexpr uint32_t kSecondsPerMinute = 60;
 static constexpr uint32_t kMsPerSecond      = 1000;
 
 /// Grace period after launch for the GUI to come up. The service is started
@@ -48,13 +47,6 @@ static constexpr uint32_t kSettingsTimeoutMs = 100;
 /// costs one request whose result the publishers drop when nothing moved.
 static constexpr uint32_t kSettingsPollMs = 60u * kMsPerSecond;
 
-/// Below this the reading is not a human heart rate, whatever the sensor says.
-static constexpr float kMinPlausibleBpm = 20.0f;
-
-/// Trust runs 0-3, and 0 means no signal.
-static constexpr float kMinTrustLevel = 1.0f;
-static constexpr float kMaxTrustLevel = 3.0f;
-
 /// How long the last trusted rate stays on screen once trust is lost. Long
 /// enough to ride out the dips that wrist movement causes, short enough that a
 /// watch taken off does not keep showing a pulse.
@@ -75,22 +67,6 @@ static constexpr float kTemperaturePeriodMs = 10000.0f;
 /// gives none.
 static constexpr float    kSpo2PeriodMs     = 60000.0f;
 static constexpr uint32_t kSpo2HoldMs       = 5u * 60u * 1000u;
-static constexpr float    kMinPlausibleSpo2 = 70.0f;
-
-/// Heading step on screen, so hand tremor does not redraw the face.
-static constexpr int32_t kHeadingStepDeg = 5;
-
-static constexpr float kFeetPerMetre      = 3.28084f;
-static constexpr float kPascalsPerInchHg  = 3386.389f;
-
-/// The options in Output/app-manifest.json. The two must agree: check with
-/// validate_app_config.py --check <manifest> --check-bounds <this file>.
-static constexpr char kConfigFile[] = "app_config.json";
-static constexpr SDK::AppConfig::Field kConfigFields[] = {
-    SDK::AppConfig::intField("clockStyle", 0, 0, 2),
-    SDK::AppConfig::boolField("temperatureCelsius", false),
-    SDK::AppConfig::boolField("pressureInchesHg", false),
-};
 
 /** @brief Read the local time, to the minute. */
 static void readLocalTime(std::tm &out)
@@ -102,33 +78,6 @@ static void readLocalTime(std::tm &out)
 #else
     localtime_r(&utc, &out);
 #endif
-}
-
-/** @brief How long until the held heart rate ages out, or zero if none is held. */
-static uint32_t msToHeartRateExpiry(uint16_t bpm, uint32_t heldAt, uint32_t now)
-{
-    if (bpm == 0u) {
-        return 0;
-    }
-
-    // Unsigned, so it stays right across the tick's wrap at ~49 days.
-    const uint32_t elapsed = now - heldAt;
-    if (elapsed >= kHeartRateHoldMs) {
-        return 0;
-    }
-
-    return kHeartRateHoldMs - elapsed;
-}
-
-/** @brief How much of the current minute is left, from a reading already taken. */
-static uint32_t msToNextMinute(const std::tm &local)
-{
-    const uint32_t sec = static_cast<uint32_t>(local.tm_sec) % kSecondsPerMinute;
-
-    // Seconds are the finest the reading carries, so this lands somewhere in
-    // the first second of the new minute rather than exactly on it, and never
-    // returns zero.
-    return (kSecondsPerMinute - sec) * kMsPerSecond;
 }
 
 Service::Service(SDK::Kernel &kernel)
@@ -204,7 +153,8 @@ void Service::run()
         expireHeartRate();
 
         // Checked once a turn, which is at least once a minute.
-        if ((mSpo2 != 0u) && ((mKernel.sys.getTimeMs() - mSpo2At) >= kSpo2HoldMs)) {
+        if ((mSpo2 != 0u) && (Readings::holdRemainingMs(mSpo2At, mKernel.sys.getTimeMs(),
+                                                   kSpo2HoldMs) == 0u)) {
             mSpo2 = 0;
             publishHealth();
         }
@@ -213,9 +163,10 @@ void Service::run()
         // than whenever the minute next turns. While the watch is worn samples
         // arrive far more often than this and keep resetting it, so it costs no
         // extra wake-ups in the common case.
-        uint32_t wait = msToNextMinute(local);
-        const uint32_t hold = msToHeartRateExpiry(mBpm, mBpmAt,
-                                                  mKernel.sys.getTimeMs());
+        uint32_t wait = Readings::msToNextMinute(
+            static_cast<uint32_t>(local.tm_sec));
+        const uint32_t hold = (mBpm == 0u) ? 0u : Readings::holdRemainingMs(
+            mBpmAt, mKernel.sys.getTimeMs(), kHeartRateHoldMs);
         if ((hold != 0u) && (hold < wait)) {
             wait = hold;
         }
@@ -361,17 +312,11 @@ void Service::disconnect()
     }
 }
 
-bool Service::isHeartRateTrusted(float bpm, float trustLevel)
-{
-    return (bpm > kMinPlausibleBpm) &&
-           (trustLevel >= kMinTrustLevel) &&
-           (trustLevel <= kMaxTrustLevel);
-}
-
 void Service::expireHeartRate()
 {
     if ((mBpm != 0u) &&
-        ((mKernel.sys.getTimeMs() - mBpmAt) >= kHeartRateHoldMs)) {
+        (Readings::holdRemainingMs(mBpmAt, mKernel.sys.getTimeMs(),
+                                   kHeartRateHoldMs) == 0u)) {
         mBpm = 0;
         publishHealth();
     }
@@ -419,10 +364,9 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
     if (mTemperatureSensor.matchesDriver(handle)) {
         SDK::SensorDataParser::Temperature parser(newest);
         if (parser.isDataValid()) {
-            const float celsius = parser.getTemperature();
-            mEnv.temperature = static_cast<int16_t>(std::lround(
-                (mEnv.units & CustomMessage::EnvironmentData::CELSIUS)
-                    ? celsius : celsius * 9.0f / 5.0f + 32.0f));
+            mEnv.temperature = Readings::temperature(
+                parser.getTemperature(),
+                (mEnv.units & CustomMessage::EnvironmentData::CELSIUS) != 0);
             mEnv.valid |= CustomMessage::EnvironmentData::HAS_TEMPERATURE;
             publishEnvironment();
         }
@@ -437,16 +381,16 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
 
         const float pascals = parser.getPressure();
         if (pascals > 0.0f) {
-            mEnv.pressure = static_cast<uint16_t>(std::lround(
-                (mEnv.units & CustomMessage::EnvironmentData::INCHES_HG)
-                    ? pascals * 100.0f / kPascalsPerInchHg : pascals / 100.0f));
+            mEnv.pressure = Readings::pressure(
+                pascals,
+                (mEnv.units & CustomMessage::EnvironmentData::INCHES_HG) != 0);
             mEnv.valid |= CustomMessage::EnvironmentData::HAS_PRESSURE;
         }
 
         // NaN when the sample carries no sea-level pressure to measure from.
         const float metres = parser.getAltitude();
         if (std::isfinite(metres)) {
-            mEnv.altitudeFt = static_cast<int32_t>(std::lround(metres * kFeetPerMetre));
+            mEnv.altitudeFt = Readings::feet(metres);
             mEnv.valid |= CustomMessage::EnvironmentData::HAS_ALTITUDE;
         }
         publishEnvironment();
@@ -471,10 +415,8 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
 
     if (mSpo2Sensor.matchesDriver(handle)) {
         SDK::SensorDataParser::Spo2 parser(newest);
-        // Trust is taken to work as it does for heart rate: 0 is no signal.
-        if (parser.isDataValid() && (parser.getTrustLevel() >= kMinTrustLevel) &&
-            (parser.getSaturation() >= kMinPlausibleSpo2) &&
-            (parser.getSaturation() <= 100.0f)) {
+        if (parser.isDataValid() &&
+            Readings::isSpo2Trusted(parser.getSaturation(), parser.getTrustLevel())) {
             mSpo2 = static_cast<uint8_t>(std::lround(parser.getSaturation()));
             mSpo2At = mKernel.sys.getTimeMs();
             publishHealth();
@@ -486,7 +428,7 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
         SDK::SensorDataParser::HeartRateMetrics parser(newest);
         if (parser.isDataValid()) {
             const float ahr = parser.getAhr();
-            mAvgBpm = (ahr > kMinPlausibleBpm)
+            mAvgBpm = (ahr > Readings::kMinPlausibleBpm)
                           ? static_cast<uint16_t>(std::lround(ahr)) : 0u;
             publishHealth();
         }
@@ -510,7 +452,7 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
         // So the last good reading is held, and only a sustained loss gives up
         // on it. Holding is the right way round to be wrong here: a rate a few
         // seconds old still reads true, whereas a row that blinks reads broken.
-        if (isHeartRateTrusted(bpm, trust)) {
+        if (Readings::isHeartRateTrusted(bpm, trust)) {
             mBpm = static_cast<uint16_t>(bpm);
             mBpmAt = mKernel.sys.getTimeMs();
         }
@@ -619,22 +561,21 @@ void Service::loadConfig()
 {
     using Env = CustomMessage::EnvironmentData;
 
-    const SDK::AppConfig config(mKernel, kConfigFile, kConfigFields);
+    const FaceOptions options = FaceOptions::load(mKernel);
 
-    mClockOption = static_cast<ClockOption>(config.getInt("clockStyle"));
+    mClockOption = options.clock;
     mEnv.units = 0;
-    if (config.getBool("temperatureCelsius")) {
+    if (options.celsius) {
         mEnv.units |= Env::CELSIUS;
     }
-    if (config.getBool("pressureInchesHg")) {
+    if (options.inHg) {
         mEnv.units |= Env::INCHES_HG;
     }
 }
 
 void Service::publishClockFormat()
 {
-    const bool is12h = (mClockOption == ClockOption::WATCH)
-                           ? mIs12h : (mClockOption == ClockOption::H12);
+    const bool is12h = Readings::is12Hour(mClockOption, mIs12h);
     if (mFormatSent && (is12h == mSentIs12h) &&
             (mMonthFirst == mSentMonthFirst)) {
         return;
@@ -670,9 +611,7 @@ void Service::updateHeading(const SDK::Sensor::DataView sample)
         mEnv.compass = Compass::UNCALIBRATED;
     } else if (mHasAccel && parser.getAzimuthDegTilted(mAccel[0], mAccel[1],
                                                        mAccel[2], degrees)) {
-        const int32_t stepped = static_cast<int32_t>(
-            std::lround(degrees / kHeadingStepDeg)) * kHeadingStepDeg;
-        mEnv.headingDeg = static_cast<int16_t>(stepped % 360);
+        mEnv.headingDeg = Readings::steppedHeading(degrees);
         mEnv.compass = Compass::VALID;
     }
     // Otherwise the watch is tilted too far to tell: keep the last heading.

@@ -15,12 +15,10 @@
 #include "SDK/SensorLayer/SensorDataBatch.hpp"
 
 #include "Commands.hpp"
+#include "Readings.hpp"
 
 #include <cstdint>
 #include <ctime>
-
-/// The clock option, with the values the config file stores.
-enum class ClockOption : int32_t { WATCH = 0, H12 = 1, H24 = 2 };
 
 /**
  * @class Service
@@ -126,23 +124,6 @@ private:
      * remain if one appeared.
      */
     void publishAlertsMuted(bool muted);
-
-    /**
-     * @brief Whether a heart-rate sample is worth believing.
-     *
-     * The parser's own isDataValid() only checks the field count, so it says
-     * nothing about signal quality. The predicate is the activity apps' -- a
-     * trust level of 0 means no signal, and a bpm at or below 20 is not a
-     * human resting rate -- but note what they use it for: deciding whether a
-     * sample reaches a FIT file. It is not a display filter. Applied per
-     * sample to a row on screen it blanks it on every dip that wrist movement
-     * causes, which is the flicker the hold below exists to stop.
-     *
-     * So a sample that fails here is treated as no new information rather than
-     * no reading: the held rate stands, and @ref expireHeartRate is what
-     * eventually gives up on it.
-     */
-    static bool isHeartRateTrusted(float bpm, float trustLevel);
 
     SDK::Kernel            &mKernel;
     SDK::Sensor::Connection mBatterySensor;   ///< Charge level, event driven
