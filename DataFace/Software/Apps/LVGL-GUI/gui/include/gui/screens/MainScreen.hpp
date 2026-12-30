@@ -1,7 +1,7 @@
 /**
  * @file    MainScreen.hpp
- * @brief   The face: a clock over four rows of readings, with a north
- *          marker that travels round the rim.
+ * @brief   The face: a clock over three rows of readings, inside a compass
+ *          ring with a light orange segment that marks north.
  *
  * A clockface gets no button events and has this one screen.
  */
@@ -55,10 +55,11 @@ private:
     lv_obj_t* mHr       = nullptr;
     lv_obj_t* mHrIcon   = nullptr;
     lv_obj_t* mTemp     = nullptr;
-    lv_obj_t* mHeading  = nullptr;
+    // lv_obj_t* mHeading  = nullptr;
     lv_obj_t* mPressure = nullptr;
-    lv_obj_t* mAltitude = nullptr;
-    lv_obj_t* mNorth    = nullptr;  ///< Red dot on the rim, towards north
+    // lv_obj_t* mAltitude = nullptr;
+    lv_obj_t* mNorth    = nullptr;  ///< Arc on the ring, towards north
+    lv_obj_t* mNorthLetter = nullptr;  ///< "N" on that arc
 
     std::unique_ptr<BatteryGauge> mBattery;
 };

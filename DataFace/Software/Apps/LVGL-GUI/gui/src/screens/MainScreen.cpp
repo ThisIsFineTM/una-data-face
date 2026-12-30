@@ -1,7 +1,7 @@
 /**
  * @file    MainScreen.cpp
- * @brief   The face: a clock over four rows of readings, with a north
- *          marker that travels round the rim.
+ * @brief   The face: a clock over three rows of readings, inside a compass
+ *          ring with a light orange segment that marks north.
  */
 
 #include "gui/screens/MainScreen.hpp"
@@ -23,23 +23,35 @@ namespace
 constexpr int32_t kFaceWidth = 240;
 
 // Label tops, in px.
-constexpr int32_t kDateY     = 51;
-constexpr int32_t kClockY    = 73;
-constexpr int32_t kHrY       = 132;
-constexpr int32_t kAirY      = 157;  ///< Temperature and heading
-constexpr int32_t kBaroY     = 181;  ///< Pressure and altitude
-constexpr int32_t kStepsY    = 205;
+constexpr int32_t kDateY     = 39;
+constexpr int32_t kClockY    = 61;
+constexpr int32_t kHrY       = 120;
+constexpr int32_t kAirY      = 169;  ///< Temperature and pressure
+// constexpr int32_t kPlaceY    = 205;  ///< Heading and altitude
+constexpr int32_t kStepsY    = 145;  ///< Steps and activity minutes
 
-// Two-column rows meet either side of the centre line.
+// Two-column rows, set left of centre: the right-hand text is the longer one.
 constexpr int32_t kColumnW   = 90;
-constexpr int32_t kLeftX     = 24;
-constexpr int32_t kRightX    = 126;
+constexpr int32_t kLeftX     = 18;
+constexpr int32_t kRightX    = 120;
 
 constexpr int32_t kHrIconW   = 23;
 constexpr int32_t kHrIconGap = 6;
 
-constexpr int32_t kNorthRadius = 114;  ///< Marker centre from screen centre
-constexpr int32_t kNorthDot    = 5;
+// The activity-time symbol.
+constexpr int32_t kClockDotX = 151;
+constexpr int32_t kClockDotY = 155;
+constexpr int32_t kClockDotR = 8;
+constexpr int32_t kShortHand = kClockDotR * 3 / 4;
+
+// The compass ring. Angles are clockwise from 12 o'clock.
+constexpr int32_t kRingRadius = 111;
+constexpr int32_t kRingWidth  = 12;
+constexpr int32_t kNorthHalf  = 4;   ///< Half the north segment, before its caps
+
+// The "N" on the segment: a label box centred on the ring.
+constexpr int32_t kNorthW     = 20;
+constexpr int32_t kNorthCapY  = 10;  ///< Label top to the middle of a capital
 
 // The room between hour and minute. The colon sits in it in the 12-hour form;
 // the 24-hour form leaves it empty.
@@ -67,7 +79,7 @@ MainScreen::MainScreen(Model& model)
     mRoot = lv_obj_create(nullptr);
     Draw::applyScreen(mRoot);
 
-    mBattery     = std::make_unique<BatteryGauge>(mRoot, 98, 20);
+    mBattery     = std::make_unique<BatteryGauge>(mRoot, 98, 203);
 
     mDay      = Draw::label(mRoot, &poppins_semibold_15, "", 0, kDateY, 60,
                             LV_TEXT_ALIGN_LEFT, Color::YELLOW_DARK);
@@ -81,9 +93,9 @@ MainScreen::MainScreen(Model& model)
     mMinute = Draw::label(mRoot, &poppins_semibold_60, "", 0, kClockY, 90,
                           LV_TEXT_ALIGN_LEFT, Color::WHITE);
 
-    Draw::box(mRoot, 30, 154, 180, 2, Color::GRAY_DARK);
-    Draw::box(mRoot, 34, 178, 172, 2, Color::GRAY_DARK);
-    Draw::box(mRoot, 50, 202, 140, 2, Color::GRAY_DARK);
+    Draw::box(mRoot, 30, 142, 180, 2, Color::GRAY_DARK);
+    Draw::box(mRoot, 40, 166, 160, 2, Color::GRAY_DARK);
+    // Draw::box(mRoot, 50, 202, 140, 2, Color::GRAY_DARK);
 
     const auto row = [this](int32_t x, int32_t y, int32_t w,
                             lv_text_align_t align, uint32_t color) {
@@ -93,17 +105,27 @@ MainScreen::MainScreen(Model& model)
     mHrIcon   = Draw::image(mRoot, &icon_hr, 0, kHrY - 1);
     mHr       = row(0, kHrY, 160, LV_TEXT_ALIGN_LEFT, Color::WHITE);
     mTemp     = row(kLeftX, kAirY, kColumnW, LV_TEXT_ALIGN_RIGHT, Color::YELLOW_DARK);
-    mHeading  = row(kRightX, kAirY, kColumnW, LV_TEXT_ALIGN_LEFT, 0x00C0C0u);
-    mPressure = row(kLeftX, kBaroY, kColumnW, LV_TEXT_ALIGN_RIGHT, Color::WHITE);
-    mAltitude = row(kRightX, kBaroY, kColumnW, LV_TEXT_ALIGN_LEFT, Color::WHITE);
+    // mHeading  = row(kLeftX, kPlaceY, kColumnW, LV_TEXT_ALIGN_RIGHT, 0x00C0C0u);
+    mPressure = row(kRightX, kAirY, kColumnW, LV_TEXT_ALIGN_LEFT, Color::WHITE);
+    // mAltitude = row(kRightX, kPlaceY, kColumnW, LV_TEXT_ALIGN_LEFT, Color::WHITE);
 
     Draw::image(mRoot, &icon_steps, 62, kStepsY - 3);
     mSteps    = row(84, kStepsY, 50, LV_TEXT_ALIGN_LEFT, Color::WHITE);
-    Draw::image(mRoot, &icon_activity, 133, kStepsY);
+    // Activity time: a little clock, hands cut in black.
+    Draw::dot(mRoot, kClockDotX, kClockDotY, kClockDotR, 0x00C0C0u);
+    Draw::box(mRoot, kClockDotX - 1, kClockDotY - kClockDotR, 2, kClockDotR,
+              Color::BLACK);
+    Draw::box(mRoot, kClockDotX, kClockDotY - 1, kShortHand, 2, Color::BLACK);
     mActivity = row(167, kStepsY, 40, LV_TEXT_ALIGN_LEFT, Color::WHITE);
 
-    mNorth = Draw::dot(mRoot, SDK::LVGL::kCx, SDK::LVGL::kCy - kNorthRadius,
-                       kNorthDot, 0xFF0000u);
+    lv_obj_t* ring = Draw::arc(mRoot, SDK::LVGL::kCx, SDK::LVGL::kCy, kRingRadius,
+                               kRingWidth, 0, 180, Color::GRAY_DARK);
+    Draw::setArc(ring, 0, 360);  // A span of a full turn closes the ring.
+    // Last, so it rides over the track.
+    mNorth = Draw::arc(mRoot, SDK::LVGL::kCx, SDK::LVGL::kCy, kRingRadius,
+                       kRingWidth, -kNorthHalf, kNorthHalf, Color::YELLOW_DARK);
+    mNorthLetter = Draw::label(mRoot, &poppins_medium_14, "N", 0, 0, kNorthW,
+                               LV_TEXT_ALIGN_CENTER, Color::BLACK);
 
     // Draw what the model already knows, so the first frame is complete.
     updateClock();
@@ -161,7 +183,7 @@ void MainScreen::updateHeartRate(const DailyHealth& health)
     if (health.avgBpm != 0u) {
         std::snprintf(avg, sizeof(avg), "%u", static_cast<unsigned>(health.avgBpm));
     }
-    lv_label_set_text_fmt(mHr, "%s bpm  avg %s", now, avg);
+    lv_label_set_text_fmt(mHr, "%s | %s bpm", now, avg);
 
     const int32_t textW = textWidth(mHr, &poppins_medium_14);
     const int32_t x = (kFaceWidth - (kHrIconW + kHrIconGap + textW)) / 2;
@@ -185,33 +207,38 @@ void MainScreen::onEnvironment(const CustomMessage::EnvironmentData& env)
         lv_label_set_text(mPressure, "---- hPa");
     }
 
-    if (env.valid & Env::HAS_ALTITUDE) {
-        lv_label_set_text_fmt(mAltitude, "%d ft", static_cast<int>(env.altitudeFt));
-    } else {
-        lv_label_set_text(mAltitude, "---- ft");
-    }
+//    if (env.valid & Env::HAS_ALTITUDE) {
+//        lv_label_set_text_fmt(mAltitude, "%d ft", static_cast<int>(env.altitudeFt));
+//    } else {
+//        lv_label_set_text(mAltitude, "---- ft");
+//    }
 
     const bool heading = env.compass == Env::Compass::VALID;
     Draw::setHidden(mNorth, !heading);
+    Draw::setHidden(mNorthLetter, !heading);
     if (!heading) {
-        lv_label_set_text(mHeading, env.compass == Env::Compass::UNCALIBRATED
-                                        ? "CAL" : "--");
+//        lv_label_set_text(mHeading, env.compass == Env::Compass::UNCALIBRATED
+//                                        ? "CAL" : "--");
         return;
     }
 
-    static const char* const kPoints[] = { "N", "NE", "E", "SE",
-                                           "S", "SW", "W", "NW" };
+//    static const char* const kPoints[] = { "N", "NE", "E", "SE",
+//                                           "S", "SW", "W", "NW" };
     const int deg = env.headingDeg;
-    lv_label_set_text_fmt(mHeading, "%s %d\u00B0",
-                          kPoints[((deg * 2 + 45) / 90) % 8], deg);
+//    lv_label_set_text_fmt(mHeading, "%s %d\u00B0",
+//                          kPoints[((deg * 2 + 45) / 90) % 8], deg);
 
     // North lies the heading's angle anticlockwise from 12 o'clock.
-    const float rad = static_cast<float>(deg) * 3.14159265f / 180.0f;
-    const int32_t cx = SDK::LVGL::kCx -
-        static_cast<int32_t>(std::lround(kNorthRadius * std::sin(rad)));
-    const int32_t cy = SDK::LVGL::kCy -
-        static_cast<int32_t>(std::lround(kNorthRadius * std::cos(rad)));
-    lv_obj_set_pos(mNorth, cx - kNorthDot, cy - kNorthDot);
+    const int32_t north = (360 - deg) % 360;
+    Draw::setArc(mNorth, north - kNorthHalf, north + kNorthHalf);
+
+    // The letter stays upright and rides in the middle of the segment.
+    const float rad = static_cast<float>(north) * 3.14159265f / 180.0f;
+    const int32_t x = SDK::LVGL::kCx +
+        static_cast<int32_t>(std::lround(kRingRadius * std::sin(rad)));
+    const int32_t y = SDK::LVGL::kCy -
+        static_cast<int32_t>(std::lround(kRingRadius * std::cos(rad)));
+    lv_obj_set_pos(mNorthLetter, x - kNorthW / 2, y - kNorthCapY);
 }
 
 void MainScreen::updateClock()
