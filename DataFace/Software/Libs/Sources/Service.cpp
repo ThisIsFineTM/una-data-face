@@ -63,10 +63,10 @@ static constexpr float kPressurePeriodMs    = 5000.0f;
 static constexpr float kTemperaturePeriodMs = 10000.0f;
 
 /// Saturation moves slowly and the optical path is costly, so it is asked for
-/// once a minute. A reading stays on screen for a few, since a moving wrist
-/// gives none.
+/// once a minute. A reading stays on screen long enough to bridge the gap
+/// between a driver's spot measurements, which can be ten minutes apart.
 static constexpr float    kSpo2PeriodMs     = 60000.0f;
-static constexpr uint32_t kSpo2HoldMs       = 5u * 60u * 1000u;
+static constexpr uint32_t kSpo2HoldMs       = 15u * 60u * 1000u;
 
 /** @brief Read the local time, to the minute. */
 static void readLocalTime(std::tm &out)
