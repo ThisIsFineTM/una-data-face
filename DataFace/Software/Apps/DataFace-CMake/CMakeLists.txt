@@ -34,19 +34,22 @@ project(${APP_NAME})
 una_app_setup_version(BUILD_VERSION ${CMAKE_CURRENT_SOURCE_DIR})
 
 # Build service
-# The clockface keeps no state and writes no files, so the only optional group
-# of UNA_SDK_SOURCES_SERVICE it takes is the sensor layer, which is where the
-# charge level and the day's three readings come from.
+# The optional groups it takes are the sensor layer, which is where the
+# readings come from, and the config reader (with the JSON parser it needs)
+# for the options set from the phone.
 set(SERVICE_SOURCES
     ${LIBS_SOURCES}
     ${UNA_SDK_SOURCES_COMMON}
     ${UNA_SDK_SOURCES_APPSYSTEM}
     ${UNA_SDK_SOURCES_SENSOR}
+    ${UNA_SDK_SOURCES_APPCONFIG}
+    ${UNA_SDK_SOURCES_JSON}
 )
 set(SERVICE_INCLUDE_DIRS
     ${LIBS_INCLUDE_DIRS}
     ${UNA_SDK_INCLUDE_DIRS_COMMON}
     ${UNA_SDK_INCLUDE_DIRS_SERVICE}
+    ${UNA_SDK_INCLUDE_DIRS_JSON}
 )
 una_app_build_service(${APP_NAME}Service.elf)
 

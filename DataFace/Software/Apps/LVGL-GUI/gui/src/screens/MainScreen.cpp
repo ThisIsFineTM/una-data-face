@@ -195,16 +195,23 @@ void MainScreen::onEnvironment(const CustomMessage::EnvironmentData& env)
 {
     using Env = CustomMessage::EnvironmentData;
 
+    const char tempUnit = (env.units & Env::CELSIUS) ? 'C' : 'F';
     if (env.valid & Env::HAS_TEMPERATURE) {
-        lv_label_set_text_fmt(mTemp, "%d\u00B0F", static_cast<int>(env.tempF));
+        lv_label_set_text_fmt(mTemp, "%d\u00B0%c",
+                              static_cast<int>(env.temperature), tempUnit);
     } else {
-        lv_label_set_text(mTemp, "--\u00B0F");
+        lv_label_set_text_fmt(mTemp, "--\u00B0%c", tempUnit);
     }
 
-    if (env.valid & Env::HAS_PRESSURE) {
-        lv_label_set_text_fmt(mPressure, "%u hPa", static_cast<unsigned>(env.hPa));
+    const bool     inHg     = (env.units & Env::INCHES_HG) != 0;
+    const unsigned pressure = env.pressure;
+    if (!(env.valid & Env::HAS_PRESSURE)) {
+        lv_label_set_text(mPressure, inHg ? "--.-- inHg" : "---- hPa");
+    } else if (inHg) {
+        lv_label_set_text_fmt(mPressure, "%u.%02u inHg",
+                              pressure / 100u, pressure % 100u);
     } else {
-        lv_label_set_text(mPressure, "---- hPa");
+        lv_label_set_text_fmt(mPressure, "%u hPa", pressure);
     }
 
 //    if (env.valid & Env::HAS_ALTITUDE) {

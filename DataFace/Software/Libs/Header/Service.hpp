@@ -19,6 +19,9 @@
 #include <cstdint>
 #include <ctime>
 
+/// The clock option, with the values the config file stores.
+enum class ClockOption : int32_t { WATCH = 0, H12 = 1, H24 = 2 };
+
 /**
  * @class Service
  * @brief Background half of the app: it owns everything the face draws.
@@ -182,6 +185,11 @@ private:
     SDK::Sensor::Connection mMagneticSensor;
     SDK::Sensor::Connection mAccelSensor;
     SDK::Sensor::Connection mHrMetricsSensor;
+
+    /// Read the face's own options, set from the phone. Read once at launch.
+    void loadConfig();
+
+    ClockOption mClockOption = ClockOption::WATCH;
 
     CustomMessage::EnvironmentData mEnv;
     CustomMessage::EnvironmentData mSentEnv;

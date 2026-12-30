@@ -7,3 +7,6 @@
 # Don't ignore the Release folder and allow everything inside Release
 !/Release/
 !/Release/**
+
+# The package metadata, which declares the options the phone offers
+!app-manifest.json

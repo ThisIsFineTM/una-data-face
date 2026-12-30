@@ -1,0 +1,40 @@
+{
+  "manifest_version": 1,
+  "type": [
+    "clockface"
+  ],
+  "name": "Data Face",
+  "icon": "Resources/icon_60x60.png",
+  "binary": "Data_Face_1.0.0.uapp",
+  "appVersion": "1.0.0",
+  "minKernelVersion": "1.4.0",
+  "description": "A watch face that shows many readings at once.",
+  "id": "76CFCF57D3B693DA",
+  "configFile": "app_config.json",
+  "configFields": [
+    {
+      "id": "clockStyle",
+      "type": "int",
+      "label": "Clock style",
+      "description": "0 follows the watch setting, 1 is 12-hour, 2 is 24-hour.",
+      "default": 0,
+      "min": 0,
+      "max": 2,
+      "validationMessage": "0, 1 or 2."
+    },
+    {
+      "id": "temperatureCelsius",
+      "type": "bool",
+      "label": "Temperature in Celsius",
+      "description": "Off shows Fahrenheit.",
+      "default": false
+    },
+    {
+      "id": "pressureInchesHg",
+      "type": "bool",
+      "label": "Pressure in inHg",
+      "description": "Off shows hPa.",
+      "default": false
+    }
+  ]
+}

@@ -147,19 +147,22 @@ struct Health : public SDK::MessageBase {
  */
 struct EnvironmentData {
     enum : uint8_t { HAS_TEMPERATURE = 1, HAS_PRESSURE = 2, HAS_ALTITUDE = 4 };
+    enum : uint8_t { CELSIUS = 1, INCHES_HG = 2 };
     enum class Compass : uint8_t { NONE, UNCALIBRATED, VALID };
 
     int32_t altitudeFt = 0;
-    int16_t tempF      = 0;
+    int16_t temperature = 0;    ///< Whole degrees, F unless CELSIUS
     int16_t headingDeg = 0;     ///< Magnetic bearing of 12 o'clock, 0..359
-    uint16_t hPa       = 0;     ///< Station pressure
+    uint16_t pressure  = 0;     ///< Station: hPa, or hundredths of inHg
+    uint8_t units      = 0;     ///< CELSIUS and INCHES_HG bits
     uint8_t valid      = 0;     ///< HAS_* bits
     Compass compass    = Compass::NONE;
 
     bool operator==(const EnvironmentData& o) const
     {
-        return altitudeFt == o.altitudeFt && tempF == o.tempF &&
-               headingDeg == o.headingDeg && hPa == o.hPa &&
+        return altitudeFt == o.altitudeFt && temperature == o.temperature &&
+               headingDeg == o.headingDeg && pressure == o.pressure &&
+               units == o.units &&
                valid == o.valid && compass == o.compass;
     }
 };

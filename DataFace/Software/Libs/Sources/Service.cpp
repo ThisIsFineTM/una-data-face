@@ -1,6 +1,7 @@
 #include "Service.hpp"
 #include "Commands.hpp"
 
+#include "SDK/AppConfig/AppConfig.hpp"
 #include "SDK/Messages/MessageBase.hpp"
 #include "SDK/Messages/MessageTypes.hpp"
 #include "SDK/Messages/MessageGuard.hpp"
@@ -71,7 +72,17 @@ static constexpr float kTemperaturePeriodMs = 10000.0f;
 /// Heading step on screen, so hand tremor does not redraw the face.
 static constexpr int32_t kHeadingStepDeg = 5;
 
-static constexpr float kFeetPerMetre = 3.28084f;
+static constexpr float kFeetPerMetre      = 3.28084f;
+static constexpr float kPascalsPerInchHg  = 3386.389f;
+
+/// The options in Output/app-manifest.json. The two must agree: check with
+/// validate_app_config.py --check <manifest> --check-bounds <this file>.
+static constexpr char kConfigFile[] = "app_config.json";
+static constexpr SDK::AppConfig::Field kConfigFields[] = {
+    SDK::AppConfig::intField("clockStyle", 0, 0, 2),
+    SDK::AppConfig::boolField("temperatureCelsius", false),
+    SDK::AppConfig::boolField("pressureInchesHg", false),
+};
 
 /** @brief Read the local time, to the minute. */
 static void readLocalTime(std::tm &out)
@@ -162,6 +173,7 @@ void Service::run()
     // The face is on screen for as long as the app is loaded, so there is no
     // moment worth deferring the subscriptions to. Connecting publishes each
     // current reading straight away, which is what fills the face on boot.
+    loadConfig();
     connect();
 
     bool guiStarted = false;
@@ -386,8 +398,10 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
     if (mTemperatureSensor.matchesDriver(handle)) {
         SDK::SensorDataParser::Temperature parser(newest);
         if (parser.isDataValid()) {
-            mEnv.tempF = static_cast<int16_t>(
-                std::lround(parser.getTemperature() * 9.0f / 5.0f + 32.0f));
+            const float celsius = parser.getTemperature();
+            mEnv.temperature = static_cast<int16_t>(std::lround(
+                (mEnv.units & CustomMessage::EnvironmentData::CELSIUS)
+                    ? celsius : celsius * 9.0f / 5.0f + 32.0f));
             mEnv.valid |= CustomMessage::EnvironmentData::HAS_TEMPERATURE;
             publishEnvironment();
         }
@@ -402,7 +416,9 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
 
         const float pascals = parser.getPressure();
         if (pascals > 0.0f) {
-            mEnv.hPa = static_cast<uint16_t>(std::lround(pascals / 100.0f));
+            mEnv.pressure = static_cast<uint16_t>(std::lround(
+                (mEnv.units & CustomMessage::EnvironmentData::INCHES_HG)
+                    ? pascals * 100.0f / kPascalsPerInchHg : pascals / 100.0f));
             mEnv.valid |= CustomMessage::EnvironmentData::HAS_PRESSURE;
         }
 
@@ -563,14 +579,32 @@ void Service::publishHealth()
         mKernel, mSentSteps, mSentActivityMinutes, mSentBpm, mSentAvgBpm);
 }
 
+void Service::loadConfig()
+{
+    using Env = CustomMessage::EnvironmentData;
+
+    const SDK::AppConfig config(mKernel, kConfigFile, kConfigFields);
+
+    mClockOption = static_cast<ClockOption>(config.getInt("clockStyle"));
+    mEnv.units = 0;
+    if (config.getBool("temperatureCelsius")) {
+        mEnv.units |= Env::CELSIUS;
+    }
+    if (config.getBool("pressureInchesHg")) {
+        mEnv.units |= Env::INCHES_HG;
+    }
+}
+
 void Service::publishClockFormat()
 {
-    if (mFormatSent && (mIs12h == mSentIs12h) &&
+    const bool is12h = (mClockOption == ClockOption::WATCH)
+                           ? mIs12h : (mClockOption == ClockOption::H12);
+    if (mFormatSent && (is12h == mSentIs12h) &&
             (mMonthFirst == mSentMonthFirst)) {
         return;
     }
 
-    mSentIs12h      = mIs12h;
+    mSentIs12h      = is12h;
     mSentMonthFirst = mMonthFirst;
     mFormatSent     = SDK::send_msg<CustomMessage::ClockFormat>(
         mKernel, mSentIs12h, mSentMonthFirst);
