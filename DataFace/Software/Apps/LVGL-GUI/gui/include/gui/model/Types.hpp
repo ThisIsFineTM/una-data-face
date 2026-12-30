@@ -42,23 +42,13 @@ struct DailyHealth
     uint32_t steps;
     uint32_t activityMinutes;
     uint16_t bpm;
+    uint16_t avgBpm;  ///< Today's average, or 0 for none
 
     bool operator==(const DailyHealth& o) const
     {
         return (steps == o.steps) &&
-               (activityMinutes == o.activityMinutes) && (bpm == o.bpm);
-    }
-};
-
-/// The targets the two rim arcs are fractions of. Zero until known.
-struct DailyGoals
-{
-    uint32_t steps;
-    uint32_t activityMinutes;
-
-    bool operator==(const DailyGoals& o) const
-    {
-        return (steps == o.steps) && (activityMinutes == o.activityMinutes);
+               (activityMinutes == o.activityMinutes) && (bpm == o.bpm) &&
+               (avgBpm == o.avgBpm);
     }
 };
 

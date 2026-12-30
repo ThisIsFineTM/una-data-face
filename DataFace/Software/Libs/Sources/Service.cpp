@@ -11,6 +11,12 @@
 #include "SDK/SensorLayer/DataParsers/SensorDataParserHeartRate.hpp"
 #include "SDK/SensorLayer/DataParsers/SensorDataParserStepCounter.hpp"
 
+#include "SDK/SensorLayer/DataParsers/SensorDataParserAccelerometer.hpp"
+#include "SDK/SensorLayer/DataParsers/SensorDataParserHeartRateMetrics.hpp"
+#include "SDK/SensorLayer/DataParsers/SensorDataParserMagneticField.hpp"
+#include "SDK/SensorLayer/DataParsers/SensorDataParserPressure.hpp"
+#include "SDK/SensorLayer/DataParsers/SensorDataParserTemperature.hpp"
+#include <cmath>
 #include <ctime>
 
 #define LOG_MODULE_PRX      "Service"
@@ -56,6 +62,16 @@ static constexpr float kMaxTrustLevel = 3.0f;
 /// reading on screen indefinitely on a backward jump and retire one early on a
 /// forward one.
 static constexpr uint32_t kHeartRateHoldMs = 10u * kMsPerSecond;
+
+/// Sampling periods, ms. The compass is the only one quick enough to matter.
+static constexpr float kCompassPeriodMs     = 1000.0f;
+static constexpr float kPressurePeriodMs    = 5000.0f;
+static constexpr float kTemperaturePeriodMs = 10000.0f;
+
+/// Heading step on screen, so hand tremor does not redraw the face.
+static constexpr int32_t kHeadingStepDeg = 5;
+
+static constexpr float kFeetPerMetre = 3.28084f;
 
 /** @brief Read the local time, to the minute. */
 static void readLocalTime(std::tm &out)
@@ -124,13 +140,13 @@ Service::Service(SDK::Kernel &kernel)
     , mSentIs12h(false)
     , mSentMonthFirst(false)
     , mFormatSent(false)
-    , mStepsGoal(0)
-    , mActivityGoal(0)
-    , mSentStepsGoal(0)
-    , mSentActivityGoal(0)
-    , mGoalsSent(false)
     , mMuted(false)
     , mMutedSent(false)
+    , mTemperatureSensor(SDK::Sensor::Type::AMBIENT_TEMPERATURE, kTemperaturePeriodMs)
+    , mPressureSensor(SDK::Sensor::Type::PRESSURE, kPressurePeriodMs)
+    , mMagneticSensor(SDK::Sensor::Type::MAGNETIC_FIELD, kCompassPeriodMs)
+    , mAccelSensor(SDK::Sensor::Type::ACCELEROMETER, kCompassPeriodMs)
+    , mHrMetricsSensor(SDK::Sensor::Type::HEART_RATE_METRICS_DAILY)
 {
 }
 
@@ -264,6 +280,21 @@ void Service::connect()
     if (!mHeartRateSensor.isConnected()) {
         mHeartRateSensor.connect();
     }
+    if (!mTemperatureSensor.isConnected()) {
+        mTemperatureSensor.connect();
+    }
+    if (!mPressureSensor.isConnected()) {
+        mPressureSensor.connect();
+    }
+    if (!mMagneticSensor.isConnected()) {
+        mMagneticSensor.connect();
+    }
+    if (!mAccelSensor.isConnected()) {
+        mAccelSensor.connect();
+    }
+    if (!mHrMetricsSensor.isConnected()) {
+        mHrMetricsSensor.connect();
+    }
 }
 
 void Service::disconnect()
@@ -279,6 +310,21 @@ void Service::disconnect()
     }
     if (mHeartRateSensor.isConnected()) {
         mHeartRateSensor.disconnect();
+    }
+    if (mTemperatureSensor.isConnected()) {
+        mTemperatureSensor.disconnect();
+    }
+    if (mPressureSensor.isConnected()) {
+        mPressureSensor.disconnect();
+    }
+    if (mMagneticSensor.isConnected()) {
+        mMagneticSensor.disconnect();
+    }
+    if (mAccelSensor.isConnected()) {
+        mAccelSensor.disconnect();
+    }
+    if (mHrMetricsSensor.isConnected()) {
+        mHrMetricsSensor.disconnect();
     }
 }
 
@@ -337,6 +383,66 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
         return;
     }
 
+    if (mTemperatureSensor.matchesDriver(handle)) {
+        SDK::SensorDataParser::Temperature parser(newest);
+        if (parser.isDataValid()) {
+            mEnv.tempF = static_cast<int16_t>(
+                std::lround(parser.getTemperature() * 9.0f / 5.0f + 32.0f));
+            mEnv.valid |= CustomMessage::EnvironmentData::HAS_TEMPERATURE;
+            publishEnvironment();
+        }
+        return;
+    }
+
+    if (mPressureSensor.matchesDriver(handle)) {
+        SDK::SensorDataParser::Pressure parser(newest);
+        if (!parser.isDataValid()) {
+            return;
+        }
+
+        const float pascals = parser.getPressure();
+        if (pascals > 0.0f) {
+            mEnv.hPa = static_cast<uint16_t>(std::lround(pascals / 100.0f));
+            mEnv.valid |= CustomMessage::EnvironmentData::HAS_PRESSURE;
+        }
+
+        // NaN when the sample carries no sea-level pressure to measure from.
+        const float metres = parser.getAltitude();
+        if (std::isfinite(metres)) {
+            mEnv.altitudeFt = static_cast<int32_t>(std::lround(metres * kFeetPerMetre));
+            mEnv.valid |= CustomMessage::EnvironmentData::HAS_ALTITUDE;
+        }
+        publishEnvironment();
+        return;
+    }
+
+    if (mAccelSensor.matchesDriver(handle)) {
+        SDK::SensorDataParser::Accelerometer parser(newest);
+        if (parser.isDataValid()) {
+            mAccel[0] = parser.getX();
+            mAccel[1] = parser.getY();
+            mAccel[2] = parser.getZ();
+            mHasAccel = true;
+        }
+        return;
+    }
+
+    if (mMagneticSensor.matchesDriver(handle)) {
+        updateHeading(newest);
+        return;
+    }
+
+    if (mHrMetricsSensor.matchesDriver(handle)) {
+        SDK::SensorDataParser::HeartRateMetrics parser(newest);
+        if (parser.isDataValid()) {
+            const float ahr = parser.getAhr();
+            mAvgBpm = (ahr > kMinPlausibleBpm)
+                          ? static_cast<uint16_t>(std::lround(ahr)) : 0u;
+            publishHealth();
+        }
+        return;
+    }
+
     if (mHeartRateSensor.matchesDriver(handle)) {
         SDK::SensorDataParser::HeartRate parser(newest);
         if (!parser.isDataValid()) {
@@ -376,11 +482,12 @@ void Service::republishAll()
     mLevelSent  = false;
     mHealthSent = false;
     mFormatSent = false;
-    mGoalsSent  = false;
+    mEnvSent    = false;
 
     // The clock is republished by the loop's next turn, which is immediate.
     publishBatteryLevel(mLevel);
     publishHealth();
+    publishEnvironment();
     refreshSystemSettings();
 }
 
@@ -394,18 +501,15 @@ void Service::refreshSystemSettings()
         if (msg.send(kSettingsTimeoutMs) && msg.ok()) {
             mIs12h        = msg->timeFormat;
             mMonthFirst   = msg->dateMonthFirst;
-            mStepsGoal    = msg->steps;
-            mActivityGoal = msg->activityMin;
         }
     }
 
     // Published unconditionally rather than only on a successful read: the
     // publishers drop an unchanged value anyway, and a failed read leaves what
     // was last known, which is still the best answer there is. What this does
-    // guarantee is that the GUI hears a format and a pair of targets at least
+    // guarantee is that the GUI hears a format at least
     // once, even if the very first request times out.
     publishClockFormat();
-    publishGoals();
 }
 
 void Service::publishTime(const std::tm &local)
@@ -446,15 +550,17 @@ void Service::publishBatteryLevel(uint8_t level)
 void Service::publishHealth()
 {
     if (mHealthSent && (mSteps == mSentSteps) &&
-        (mActivityMinutes == mSentActivityMinutes) && (mBpm == mSentBpm)) {
+        (mActivityMinutes == mSentActivityMinutes) && (mBpm == mSentBpm) &&
+        (mAvgBpm == mSentAvgBpm)) {
         return;
     }
 
     mSentSteps           = mSteps;
     mSentActivityMinutes = mActivityMinutes;
     mSentBpm             = mBpm;
+    mSentAvgBpm          = mAvgBpm;
     mHealthSent          = SDK::send_msg<CustomMessage::Health>(
-        mKernel, mSentSteps, mSentActivityMinutes, mSentBpm);
+        mKernel, mSentSteps, mSentActivityMinutes, mSentBpm, mSentAvgBpm);
 }
 
 void Service::publishClockFormat()
@@ -470,17 +576,37 @@ void Service::publishClockFormat()
         mKernel, mSentIs12h, mSentMonthFirst);
 }
 
-void Service::publishGoals()
+void Service::publishEnvironment()
 {
-    if (mGoalsSent && (mStepsGoal == mSentStepsGoal) &&
-        (mActivityGoal == mSentActivityGoal)) {
+    if (mEnvSent && (mEnv == mSentEnv)) {
         return;
     }
 
-    mSentStepsGoal    = mStepsGoal;
-    mSentActivityGoal = mActivityGoal;
-    mGoalsSent        = SDK::send_msg<CustomMessage::Goals>(
-        mKernel, mSentStepsGoal, mSentActivityGoal);
+    mSentEnv = mEnv;
+    mEnvSent = SDK::send_msg<CustomMessage::Environment>(mKernel, mSentEnv);
+}
+
+void Service::updateHeading(const SDK::Sensor::DataView sample)
+{
+    using Compass = CustomMessage::EnvironmentData::Compass;
+
+    SDK::SensorDataParser::MagneticField parser(sample);
+    if (!parser.isDataValid()) {
+        return;
+    }
+
+    float degrees = 0.0f;
+    if (!parser.isCalibrated()) {
+        mEnv.compass = Compass::UNCALIBRATED;
+    } else if (mHasAccel && parser.getAzimuthDegTilted(mAccel[0], mAccel[1],
+                                                       mAccel[2], degrees)) {
+        const int32_t stepped = static_cast<int32_t>(
+            std::lround(degrees / kHeadingStepDeg)) * kHeadingStepDeg;
+        mEnv.headingDeg = static_cast<int16_t>(stepped % 360);
+        mEnv.compass = Compass::VALID;
+    }
+    // Otherwise the watch is tilted too far to tell: keep the last heading.
+    publishEnvironment();
 }
 
 void Service::publishAlertsMuted(bool muted)

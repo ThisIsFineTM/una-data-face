@@ -2,7 +2,7 @@
   "fonts": [
     { "name": "poppins_semibold_60", "file": "fonts/Poppins-SemiBold.ttf", "size": 60, "range": "0x20,0x2D,0x30-0x3A", "bpp": 2 },
     { "name": "poppins_semibold_15", "file": "fonts/Poppins-SemiBold.ttf", "size": 15, "range": "0x20-0x7E", "bpp": 2 },
-    { "name": "poppins_medium_14",   "file": "fonts/Poppins-Medium.ttf",   "size": 14, "range": "0x20-0x7E", "bpp": 2 }
+    { "name": "poppins_medium_14",   "file": "fonts/Poppins-Medium.ttf",   "size": 14, "range": "0x20-0x7E,0xB0", "bpp": 2 }
   ],
   "images": [
     { "name": "icon_steps",    "file": "images/StepsIcon_18x24.png",    "format": "RGB565A8" },

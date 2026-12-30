@@ -24,7 +24,7 @@ constexpr SDK::MessageType::Type ALERTS_MUTED = 0x00000002;
 constexpr SDK::MessageType::Type TIME         = 0x00000003;
 constexpr SDK::MessageType::Type HEALTH       = 0x00000004;
 constexpr SDK::MessageType::Type CLOCK_FORMAT = 0x00000005;
-constexpr SDK::MessageType::Type GOALS        = 0x00000006;
+constexpr SDK::MessageType::Type ENVIRONMENT  = 0x00000006;
 
 // GUI --> Service
 constexpr SDK::MessageType::Type REFRESH      = 0x00000010;
@@ -120,46 +120,62 @@ struct Health : public SDK::MessageBase {
     uint32_t steps;             ///< Step count for the current day
     uint32_t activityMinutes;   ///< Active minutes for the current day
     uint16_t bpm;               ///< Heart rate, or 0 for "no trusted reading"
+    uint16_t avgBpm;            ///< Today's average heart rate, or 0 for none
 
     Health()
         : SDK::MessageBase(HEALTH)
         , steps(0)
         , activityMinutes(0)
         , bpm(0)
+        , avgBpm(0)
     {}
 
-    Health(uint32_t steps, uint32_t activityMinutes, uint16_t bpm)
+    Health(uint32_t steps, uint32_t activityMinutes, uint16_t bpm, uint16_t avgBpm)
         : Health()
     {
         this->steps           = steps;
         this->activityMinutes = activityMinutes;
         this->bpm             = bpm;
+        this->avgBpm          = avgBpm;
     }
 };
 
 /**
- * @brief The daily targets the two rim arcs are fractions of.
+ * @brief Ambient readings and compass heading, already in display units.
  *
- * They come from the same system-settings read as the clock format and change
- * on the same terms -- rarely, and only from the phone -- so they travel the
- * same path rather than getting a schedule of their own. A zero target draws
- * an empty ring: there is no fraction to be a part of.
+ * Whole units only, so a message goes out when the face would change.
  */
-struct Goals : public SDK::MessageBase {
-    uint32_t steps;             ///< Target steps per day
-    uint32_t activityMinutes;   ///< Target active minutes per day
+struct EnvironmentData {
+    enum : uint8_t { HAS_TEMPERATURE = 1, HAS_PRESSURE = 2, HAS_ALTITUDE = 4 };
+    enum class Compass : uint8_t { NONE, UNCALIBRATED, VALID };
 
-    Goals()
-        : SDK::MessageBase(GOALS)
-        , steps(0)
-        , activityMinutes(0)
+    int32_t altitudeFt = 0;
+    int16_t tempF      = 0;
+    int16_t headingDeg = 0;     ///< Magnetic bearing of 12 o'clock, 0..359
+    uint16_t hPa       = 0;     ///< Station pressure
+    uint8_t valid      = 0;     ///< HAS_* bits
+    Compass compass    = Compass::NONE;
+
+    bool operator==(const EnvironmentData& o) const
+    {
+        return altitudeFt == o.altitudeFt && tempF == o.tempF &&
+               headingDeg == o.headingDeg && hPa == o.hPa &&
+               valid == o.valid && compass == o.compass;
+    }
+};
+
+struct Environment : public SDK::MessageBase {
+    EnvironmentData data;
+
+    Environment()
+        : SDK::MessageBase(ENVIRONMENT)
+        , data()
     {}
 
-    Goals(uint32_t steps, uint32_t activityMinutes)
-        : Goals()
+    explicit Environment(const EnvironmentData& data)
+        : Environment()
     {
-        this->steps           = steps;
-        this->activityMinutes = activityMinutes;
+        this->data = data;
     }
 };
 
@@ -213,7 +229,7 @@ static_assert(sizeof(Time) <= 256, "Time must fit the largest kernel message poo
 static_assert(sizeof(Battery) <= 256, "Battery must fit the largest kernel message pool");
 static_assert(sizeof(AlertsMuted) <= 256, "AlertsMuted must fit the largest kernel message pool");
 static_assert(sizeof(Health) <= 256, "Health must fit the largest kernel message pool");
-static_assert(sizeof(Goals) <= 256, "Goals must fit the largest kernel message pool");
+static_assert(sizeof(Environment) <= 256, "Environment must fit the largest kernel message pool");
 static_assert(sizeof(ClockFormat) <= 256, "ClockFormat must fit the largest kernel message pool");
 static_assert(sizeof(Refresh) <= 256, "Refresh must fit the largest kernel message pool");
 

@@ -105,7 +105,8 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
 
         case CustomMessage::HEALTH: {
             auto* msg = static_cast<CustomMessage::Health*>(message);
-            const DailyHealth health{ msg->steps, msg->activityMinutes, msg->bpm };
+            const DailyHealth health{ msg->steps, msg->activityMinutes,
+                                      msg->bpm, msg->avgBpm };
             if (!(mHealth == health)) {
                 mHealth = health;
                 if (mListener) {
@@ -114,13 +115,12 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
             }
         } break;
 
-        case CustomMessage::GOALS: {
-            auto* msg = static_cast<CustomMessage::Goals*>(message);
-            const DailyGoals goals{ msg->steps, msg->activityMinutes };
-            if (!(mGoals == goals)) {
-                mGoals = goals;
+        case CustomMessage::ENVIRONMENT: {
+            auto* msg = static_cast<CustomMessage::Environment*>(message);
+            if (!(mEnv == msg->data)) {
+                mEnv = msg->data;
                 if (mListener) {
-                    mListener->onGoals(mGoals);
+                    mListener->onEnvironment(mEnv);
                 }
             }
         } break;

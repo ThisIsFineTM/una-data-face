@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 14 px
  * Bpp: 2
- * Opts: --font ../DataFace/Software/Apps/LVGL-GUI/assets/fonts/Poppins-Medium.ttf --size 14 --bpp 2 --format lvgl --no-compress -r 0x20-0x7E -o ../DataFace/Software/Apps/LVGL-GUI/assets/fonts/poppins_medium_14.c
+ * Opts: --font ../DataFace/Software/Apps/LVGL-GUI/assets/fonts/Poppins-Medium.ttf --size 14 --bpp 2 --format lvgl --no-compress -r 0x20-0x7E,0xB0 -o ../DataFace/Software/Apps/LVGL-GUI/assets/fonts/poppins_medium_14.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
@@ -471,7 +471,10 @@ static LV_ATTRIBUTE_LARGE_CONST const uint8_t glyph_bitmap[] = {
     0x7, 0x1, 0xd0, 0xb0, 0xbc, 0x0, 0x0,
 
     /* U+007E "~" */
-    0x0, 0x0, 0x2f, 0x5c, 0x76, 0xf8, 0x0, 0x0
+    0x0, 0x0, 0x2f, 0x5c, 0x76, 0xf8, 0x0, 0x0,
+
+    /* U+00B0 "°" */
+    0x2f, 0x87, 0xd, 0xa0, 0xa7, 0xd, 0x2f, 0x80
 };
 
 
@@ -575,7 +578,8 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 1692, .adv_w = 116, .box_w = 5, .box_h = 18, .ofs_x = 1, .ofs_y = -3},
     {.bitmap_index = 1715, .adv_w = 73, .box_w = 3, .box_h = 14, .ofs_x = 1, .ofs_y = -2},
     {.bitmap_index = 1726, .adv_w = 116, .box_w = 5, .box_h = 18, .ofs_x = 1, .ofs_y = -3},
-    {.bitmap_index = 1749, .adv_w = 124, .box_w = 8, .box_h = 4, .ofs_x = 0, .ofs_y = 3}
+    {.bitmap_index = 1749, .adv_w = 124, .box_w = 8, .box_h = 4, .ofs_x = 0, .ofs_y = 3},
+    {.bitmap_index = 1757, .adv_w = 96, .box_w = 6, .box_h = 5, .ofs_x = 0, .ofs_y = 5}
 };
 
 /*---------------------
@@ -589,6 +593,10 @@ static const lv_font_fmt_txt_cmap_t cmaps[] =
 {
     {
         .range_start = 32, .range_length = 95, .glyph_id_start = 1,
+        .unicode_list = NULL, .glyph_id_ofs_list = NULL, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY
+    },
+    {
+        .range_start = 176, .range_length = 1, .glyph_id_start = 96,
         .unicode_list = NULL, .glyph_id_ofs_list = NULL, .list_length = 0, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY
     }
 };
@@ -614,7 +622,7 @@ static lv_font_fmt_txt_dsc_t font_dsc = {
     .cmaps = cmaps,
     .kern_dsc = NULL,
     .kern_scale = 0,
-    .cmap_num = 1,
+    .cmap_num = 2,
     .bpp = 2,
     .kern_classes = 0,
     .bitmap_format = 0,

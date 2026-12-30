@@ -12,6 +12,8 @@
 
 #include "gui/model/Types.hpp"
 
+#include "Commands.hpp"
+
 class ModelListener;
 
 class Model : public SDK::Interface::IGuiLifeCycleCallback,
@@ -26,7 +28,7 @@ public:
     ClockStyle  clockStyle() const   { return mStyle; }
     uint8_t     batteryLevel() const { return mBatteryLevel; }
     DailyHealth health() const       { return mHealth; }
-    DailyGoals  goals() const        { return mGoals; }
+    CustomMessage::EnvironmentData environment() const { return mEnv; }
 
 private:
     // IGuiLifeCycleCallback. The LVGL port calls these on the drawing thread.
@@ -50,7 +52,7 @@ private:
     WallTime    mTime {};
     ClockStyle  mStyle {};
     DailyHealth mHealth {};
-    DailyGoals  mGoals {};
+    CustomMessage::EnvironmentData mEnv {};
     uint8_t     mBatteryLevel = 0;
 };
 

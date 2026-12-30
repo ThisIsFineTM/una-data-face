@@ -32,8 +32,8 @@
 #define HEAT_RATE_SIM_TYPE_TRAINING 0       // 0 = Cycling, 1 = Hiking, 2 = Running
 
 // Pressure sensor
-#define PRESSURE_SIM_ENABLE       0
-#define PRESSURE_SIM_PRESS_VALLUE 0.0f
+#define PRESSURE_SIM_ENABLE       1
+#define PRESSURE_SIM_PRESS_VALLUE 1013.25f
 
 // Battery level sensor. Starting just inside the top band and falling 0.2 %/s
 // crosses into the next one about twenty seconds in, which is what shows the

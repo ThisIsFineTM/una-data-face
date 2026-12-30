@@ -14,6 +14,8 @@
 #include "SDK/SensorLayer/SensorTypes.hpp"
 #include "SDK/SensorLayer/SensorDataBatch.hpp"
 
+#include "Commands.hpp"
+
 #include <cstdint>
 #include <ctime>
 
@@ -108,7 +110,9 @@ private:
     void publishClockFormat();
 
     /** @brief Tell the GUI the daily targets the rim arcs are fractions of. */
-    void publishGoals();
+    void publishEnvironment();
+    /// Tilt-compensated heading from a field sample and the last gravity.
+    void updateHeading(const SDK::Sensor::DataView sample);
 
     /**
      * @brief Tell the GUI whether alerts are currently silenced.
@@ -169,14 +173,23 @@ private:
     bool     mSentMonthFirst;       ///< Last date order sent to the GUI
     bool     mFormatSent;           ///< A format has reached the GUI
 
-    uint32_t mStepsGoal;            ///< Targets as last read from settings
-    uint32_t mActivityGoal;
-    uint32_t mSentStepsGoal;        ///< Last targets sent to the GUI
-    uint32_t mSentActivityGoal;
-    bool     mGoalsSent;            ///< Targets have reached the GUI
 
     bool     mMuted;                ///< Last mute state sent to the GUI
     bool     mMutedSent;            ///< A mute state has reached the GUI
+
+    SDK::Sensor::Connection mTemperatureSensor;
+    SDK::Sensor::Connection mPressureSensor;
+    SDK::Sensor::Connection mMagneticSensor;
+    SDK::Sensor::Connection mAccelSensor;
+    SDK::Sensor::Connection mHrMetricsSensor;
+
+    CustomMessage::EnvironmentData mEnv;
+    CustomMessage::EnvironmentData mSentEnv;
+    bool     mEnvSent   = false;    ///< Readings have reached the GUI
+    float    mAccel[3]  = {};       ///< Last accelerometer sample
+    bool     mHasAccel  = false;
+    uint16_t mAvgBpm    = 0;
+    uint16_t mSentAvgBpm = 0;
 };
 
 #endif // SERVICE_HPP
