@@ -23,12 +23,12 @@ namespace
 constexpr int32_t kFaceWidth = 240;
 
 // Label tops, in px.
-constexpr int32_t kDateY     = 39;
-constexpr int32_t kClockY    = 61;
-constexpr int32_t kHrY       = 120;
-constexpr int32_t kAirY      = 169;  ///< Temperature and pressure
+constexpr int32_t kDateY     = 34;
+constexpr int32_t kClockY    = 56;
+constexpr int32_t kHrY       = 112;
+constexpr int32_t kAirY      = 172;  ///< Temperature and pressure
 // constexpr int32_t kPlaceY    = 205;  ///< Heading and altitude
-constexpr int32_t kStepsY    = 145;  ///< Steps and activity minutes
+constexpr int32_t kStepsY    = 142;  ///< Steps and activity minutes
 
 // Two-column rows, set left of centre: the right-hand text is the longer one.
 constexpr int32_t kColumnW   = 90;
@@ -40,7 +40,7 @@ constexpr int32_t kHrIconGap = 6;
 
 // The activity-time symbol.
 constexpr int32_t kClockDotX = 151;
-constexpr int32_t kClockDotY = 155;
+constexpr int32_t kClockDotY = 152;
 constexpr int32_t kClockDotR = 8;
 constexpr int32_t kShortHand = kClockDotR * 3 / 4;
 
@@ -93,7 +93,7 @@ MainScreen::MainScreen(Model& model)
     mMinute = Draw::label(mRoot, &poppins_semibold_60, "", 0, kClockY, 90,
                           LV_TEXT_ALIGN_LEFT, Color::WHITE);
 
-    Draw::box(mRoot, 30, 142, 180, 2, Color::GRAY_DARK);
+    Draw::box(mRoot, 30, 136, 180, 2, Color::GRAY_DARK);
     Draw::box(mRoot, 40, 166, 160, 2, Color::GRAY_DARK);
     // Draw::box(mRoot, 50, 202, 140, 2, Color::GRAY_DARK);
 
@@ -103,13 +103,13 @@ MainScreen::MainScreen(Model& model)
     };
 
     mHrIcon   = Draw::image(mRoot, &icon_hr, 0, kHrY - 1);
-    mHr       = row(0, kHrY, 160, LV_TEXT_ALIGN_LEFT, Color::WHITE);
+    mHr       = row(0, kHrY, 180, LV_TEXT_ALIGN_LEFT, Color::WHITE);
     mTemp     = row(kLeftX, kAirY, kColumnW, LV_TEXT_ALIGN_RIGHT, Color::YELLOW_DARK);
     // mHeading  = row(kLeftX, kPlaceY, kColumnW, LV_TEXT_ALIGN_RIGHT, 0x00C0C0u);
     mPressure = row(kRightX, kAirY, kColumnW, LV_TEXT_ALIGN_LEFT, Color::WHITE);
     // mAltitude = row(kRightX, kPlaceY, kColumnW, LV_TEXT_ALIGN_LEFT, Color::WHITE);
 
-    Draw::image(mRoot, &icon_steps, 62, kStepsY - 3);
+    Draw::image(mRoot, &icon_steps, 62, kStepsY - 1);
     mSteps    = row(84, kStepsY, 50, LV_TEXT_ALIGN_LEFT, Color::WHITE);
     // Activity time: a little clock, hands cut in black.
     Draw::dot(mRoot, kClockDotX, kClockDotY, kClockDotR, 0x00C0C0u);
@@ -183,7 +183,11 @@ void MainScreen::updateHeartRate(const DailyHealth& health)
     if (health.avgBpm != 0u) {
         std::snprintf(avg, sizeof(avg), "%u", static_cast<unsigned>(health.avgBpm));
     }
-    lv_label_set_text_fmt(mHr, "%s | %s bpm", now, avg);
+    char spo2[8] = "--";
+    if (health.spo2 != 0u) {
+        std::snprintf(spo2, sizeof(spo2), "%u", static_cast<unsigned>(health.spo2));
+    }
+    lv_label_set_text_fmt(mHr, "%s | %s bpm  O2 %s%%", now, avg, spo2);
 
     const int32_t textW = textWidth(mHr, &poppins_medium_14);
     const int32_t x = (kFaceWidth - (kHrIconW + kHrIconGap + textW)) / 2;

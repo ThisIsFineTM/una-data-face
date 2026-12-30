@@ -43,12 +43,13 @@ struct DailyHealth
     uint32_t activityMinutes;
     uint16_t bpm;
     uint16_t avgBpm;  ///< Today's average, or 0 for none
+    uint8_t spo2;     ///< Blood-oxygen saturation, %, or 0 for none
 
     bool operator==(const DailyHealth& o) const
     {
         return (steps == o.steps) &&
                (activityMinutes == o.activityMinutes) && (bpm == o.bpm) &&
-               (avgBpm == o.avgBpm);
+               (avgBpm == o.avgBpm) && (spo2 == o.spo2);
     }
 };
 

@@ -17,6 +17,7 @@
 #include "SDK/SensorLayer/DataParsers/SensorDataParserMagneticField.hpp"
 #include "SDK/SensorLayer/DataParsers/SensorDataParserPressure.hpp"
 #include "SDK/SensorLayer/DataParsers/SensorDataParserTemperature.hpp"
+#include "SDK/SensorLayer/DataParsers/SensorDataParserSpo2.hpp"
 #include <cmath>
 #include <ctime>
 
@@ -68,6 +69,13 @@ static constexpr uint32_t kHeartRateHoldMs = 10u * kMsPerSecond;
 static constexpr float kCompassPeriodMs     = 1000.0f;
 static constexpr float kPressurePeriodMs    = 5000.0f;
 static constexpr float kTemperaturePeriodMs = 10000.0f;
+
+/// Saturation moves slowly and the optical path is costly, so it is asked for
+/// once a minute. A reading stays on screen for a few, since a moving wrist
+/// gives none.
+static constexpr float    kSpo2PeriodMs     = 60000.0f;
+static constexpr uint32_t kSpo2HoldMs       = 5u * 60u * 1000u;
+static constexpr float    kMinPlausibleSpo2 = 70.0f;
 
 /// Heading step on screen, so hand tremor does not redraw the face.
 static constexpr int32_t kHeadingStepDeg = 5;
@@ -158,6 +166,7 @@ Service::Service(SDK::Kernel &kernel)
     , mMagneticSensor(SDK::Sensor::Type::MAGNETIC_FIELD, kCompassPeriodMs)
     , mAccelSensor(SDK::Sensor::Type::ACCELEROMETER, kCompassPeriodMs)
     , mHrMetricsSensor(SDK::Sensor::Type::HEART_RATE_METRICS_DAILY)
+    , mSpo2Sensor(SDK::Sensor::Type::SPO2, kSpo2PeriodMs)
 {
 }
 
@@ -193,6 +202,12 @@ void Service::run()
         // it: a watch taken off stops producing them altogether, and the rate
         // would otherwise stay on screen for good.
         expireHeartRate();
+
+        // Checked once a turn, which is at least once a minute.
+        if ((mSpo2 != 0u) && ((mKernel.sys.getTimeMs() - mSpo2At) >= kSpo2HoldMs)) {
+            mSpo2 = 0;
+            publishHealth();
+        }
 
         // Wait no longer than the pending expiry, so it lands on time rather
         // than whenever the minute next turns. While the watch is worn samples
@@ -307,6 +322,9 @@ void Service::connect()
     if (!mHrMetricsSensor.isConnected()) {
         mHrMetricsSensor.connect();
     }
+    if (!mSpo2Sensor.isConnected()) {
+        mSpo2Sensor.connect();
+    }
 }
 
 void Service::disconnect()
@@ -337,6 +355,9 @@ void Service::disconnect()
     }
     if (mHrMetricsSensor.isConnected()) {
         mHrMetricsSensor.disconnect();
+    }
+    if (mSpo2Sensor.isConnected()) {
+        mSpo2Sensor.disconnect();
     }
 }
 
@@ -445,6 +466,19 @@ void Service::handleSensorData(uint16_t handle, SDK::Sensor::DataBatch &data)
 
     if (mMagneticSensor.matchesDriver(handle)) {
         updateHeading(newest);
+        return;
+    }
+
+    if (mSpo2Sensor.matchesDriver(handle)) {
+        SDK::SensorDataParser::Spo2 parser(newest);
+        // Trust is taken to work as it does for heart rate: 0 is no signal.
+        if (parser.isDataValid() && (parser.getTrustLevel() >= kMinTrustLevel) &&
+            (parser.getSaturation() >= kMinPlausibleSpo2) &&
+            (parser.getSaturation() <= 100.0f)) {
+            mSpo2 = static_cast<uint8_t>(std::lround(parser.getSaturation()));
+            mSpo2At = mKernel.sys.getTimeMs();
+            publishHealth();
+        }
         return;
     }
 
@@ -567,7 +601,7 @@ void Service::publishHealth()
 {
     if (mHealthSent && (mSteps == mSentSteps) &&
         (mActivityMinutes == mSentActivityMinutes) && (mBpm == mSentBpm) &&
-        (mAvgBpm == mSentAvgBpm)) {
+        (mAvgBpm == mSentAvgBpm) && (mSpo2 == mSentSpo2)) {
         return;
     }
 
@@ -575,8 +609,10 @@ void Service::publishHealth()
     mSentActivityMinutes = mActivityMinutes;
     mSentBpm             = mBpm;
     mSentAvgBpm          = mAvgBpm;
+    mSentSpo2            = mSpo2;
     mHealthSent          = SDK::send_msg<CustomMessage::Health>(
-        mKernel, mSentSteps, mSentActivityMinutes, mSentBpm, mSentAvgBpm);
+        mKernel, mSentSteps, mSentActivityMinutes, mSentBpm, mSentAvgBpm,
+        mSentSpo2);
 }
 
 void Service::loadConfig()

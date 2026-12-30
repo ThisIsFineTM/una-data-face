@@ -106,7 +106,8 @@ bool Model::customMessageHandler(SDK::MessageBase* message)
         case CustomMessage::HEALTH: {
             auto* msg = static_cast<CustomMessage::Health*>(message);
             const DailyHealth health{ msg->steps, msg->activityMinutes,
-                                      msg->bpm, msg->avgBpm };
+                                      msg->bpm, msg->avgBpm,
+                                      msg->spo2 };
             if (!(mHealth == health)) {
                 mHealth = health;
                 if (mListener) {
